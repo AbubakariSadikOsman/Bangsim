@@ -51,6 +51,7 @@ function ensure_() {
     var sh = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0].setName(SHEET_NAME);
     sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold').setBackground('#0b6b43').setFontColor('#ffffff');
     sh.setFrozenRows(1);
+    sh.getRange(2, SCORE_COLS[0] + 1, sh.getMaxRows() - 1, SCORE_COLS.length).setNumberFormat('@');
     if (!p.getProperty('FOLDER_ID')) p.setProperty('FOLDER_ID', DriveApp.createFolder(FOLDER_NAME).getId());
     if (!p.getProperty('SCHOOL_KEY')) p.setProperty('SCHOOL_KEY', key_(6));
     if (!p.getProperty('TEACHER_KEY')) p.setProperty('TEACHER_KEY', key_(10));
@@ -117,7 +118,7 @@ function folder_() { return DriveApp.getFolderById(PropertiesService.getScriptPr
 function rows_() { var sh = sheet_(), n = sh.getLastRow(); return n < 2 ? [] : sh.getRange(2, 1, n - 1, HEAD.length).getValues(); }
 function rowIndex_(id, r) { r = r || rows_(); for (var i = 0; i < r.length; i++) if (String(r[i][0]) === String(id)) return i + 2; return -1; }
 function cell_(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; } // stop names being read as formulas
-function text_(v) { return v === '' || v == null ? '' : "'" + v; } // keep "8/8" as text, not 8 August
+function text_(v) { return v === '' || v == null ? '' : String(v); } // score cells are formatted as Plain text in store_
 // A score that Sheets already turned into a date (e.g. 8/8 → 8 Aug) back into "8/8".
 function scoreFromDate_(d) {
   var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
@@ -140,7 +141,9 @@ function store_(u) {
     text_(s.label), s.typing || 0, u.flyer ? new Date(u.flyer.at) : '', u.flyer ? u.flyer.features : '', u.flyer ? u.flyer.facts : '',
     u.mark ? u.mark.total : '', u.mark ? cell_(u.mark.comment || '') : '', (u.reviews || []).length, (u.received || []).length,
     Object.keys(u.badges || {}).length, u.journal ? u.journal.conf : '', new Date(u.created || Date.now()), new Date(), fid];
-  if (i > 0) sh.getRange(i, 1, 1, HEAD.length).setValues([row]); else sh.appendRow(row);
+  var at = i > 0 ? i : sh.getLastRow() + 1; // new learners go on the next empty row (no appendRow: it re-parses "8/8" as a date)
+  sh.getRange(at, SCORE_COLS[0] + 1, 1, SCORE_COLS.length).setNumberFormat('@'); // Plain text, so scores stay "8/8"
+  sh.getRange(at, 1, 1, HEAD.length).setValues([row]);
 }
 function find_(name, cls) {
   var n = String(name || '').trim().toLowerCase(), c = String(cls || '').trim(), r = rows_();
@@ -179,7 +182,8 @@ function all_() {
 function repair() {
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    var n = 0;
+    var n = 0, sh = sheet_();
+    sh.getRange(2, SCORE_COLS[0] + 1, sh.getMaxRows() - 1, SCORE_COLS.length).setNumberFormat('@'); // whole score columns → Plain text
     rows_().forEach(function (r) { var u = loadFile_(r[HEAD.length - 1]); if (u) { store_(u); n++; } });
     Logger.log('Repaired ' + n + ' learner row(s).');
   } finally { lock.releaseLock(); }

@@ -30,6 +30,7 @@ var HEAD = ['Learner ID', 'Name', 'Class', 'Level', 'Progress %', 'Activities do
   'Flyer formatting features', 'Flyer facts', 'Teacher mark /20', 'Teacher comment', 'Peer reviews given',
   'Feedback received', 'Badges', 'Reflection confidence (1-5)', 'First seen', 'Last active', 'Record file ID'];
 var WRITES = { upsert: 1, feedback: 1, mark: 1 };
+var SCORE_COLS = [7, 8, 9, 10, 11]; // Diagnostic … Label game: "8/8" scores Sheets would turn into dates
 
 /* ---------- one-time setup (also runs by itself on the first request) ---------- */
 function setup() {
@@ -116,6 +117,13 @@ function folder_() { return DriveApp.getFolderById(PropertiesService.getScriptPr
 function rows_() { var sh = sheet_(), n = sh.getLastRow(); return n < 2 ? [] : sh.getRange(2, 1, n - 1, HEAD.length).getValues(); }
 function rowIndex_(id, r) { r = r || rows_(); for (var i = 0; i < r.length; i++) if (String(r[i][0]) === String(id)) return i + 2; return -1; }
 function cell_(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; } // stop names being read as formulas
+function text_(v) { return v === '' || v == null ? '' : "'" + v; } // keep "8/8" as text, not 8 August
+// A score that Sheets already turned into a date (e.g. 8/8 → 8 Aug) back into "8/8".
+function scoreFromDate_(d) {
+  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
+  var monthFirst = /^en_US|^en_PH|^fil/i.test(ss.getSpreadsheetLocale() || '');
+  return Utilities.formatDate(d, ss.getSpreadsheetTimeZone(), monthFirst ? 'M/d' : 'd/M');
+}
 function load_(id) {
   if (!id) return null;
   var r = rows_(), i = rowIndex_(id, r); if (i < 0) return null;
@@ -128,8 +136,8 @@ function store_(u) {
   if (fid) { try { DriveApp.getFileById(fid).setContent(json); } catch (e) { fid = ''; } }
   if (!fid) fid = folder_().createFile(u.id + '.json', json, 'application/json').getId();
   var s = u.summary || {};
-  var row = [u.id, cell_(u.name), cell_(u.cls), s.level || '', s.pct || 0, s.done || 0, s.startConf || '', s.diag || '', s.q1 || '', s.q2 || '', s.final || '',
-    s.label || '', s.typing || 0, u.flyer ? new Date(u.flyer.at) : '', u.flyer ? u.flyer.features : '', u.flyer ? u.flyer.facts : '',
+  var row = [u.id, cell_(u.name), cell_(u.cls), s.level || '', s.pct || 0, s.done || 0, s.startConf || '', text_(s.diag), text_(s.q1), text_(s.q2), text_(s.final),
+    text_(s.label), s.typing || 0, u.flyer ? new Date(u.flyer.at) : '', u.flyer ? u.flyer.features : '', u.flyer ? u.flyer.facts : '',
     u.mark ? u.mark.total : '', u.mark ? cell_(u.mark.comment || '') : '', (u.reviews || []).length, (u.received || []).length,
     Object.keys(u.badges || {}).length, u.journal ? u.journal.conf : '', new Date(u.created || Date.now()), new Date(), fid];
   if (i > 0) sh.getRange(i, 1, 1, HEAD.length).setValues([row]); else sh.appendRow(row);
@@ -157,7 +165,24 @@ function flyers_(level, except) {
     .filter(function (x) { return x; });
 }
 function all_() {
-  return rows_().map(function (r) { var o = {}; HEAD.forEach(function (h, i) { var v = r[i]; o[h] = v instanceof Date ? v.toISOString() : (typeof v === 'string' ? v.replace(/^'/, '') : v); }); return o; });
+  return rows_().map(function (r) {
+    var o = {};
+    HEAD.forEach(function (h, i) {
+      var v = r[i];
+      if (v instanceof Date) o[h] = SCORE_COLS.indexOf(i) >= 0 ? scoreFromDate_(v) : v.toISOString();
+      else o[h] = typeof v === 'string' ? v.replace(/^'/, '') : v;
+    });
+    return o;
+  });
+}
+// Run once from the editor after updating: rewrites every row from the learners' saved records.
+function repair() {
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var n = 0;
+    rows_().forEach(function (r) { var u = loadFile_(r[HEAD.length - 1]); if (u) { store_(u); n++; } });
+    Logger.log('Repaired ' + n + ' learner row(s).');
+  } finally { lock.releaseLock(); }
 }
 function mark_(id, mark) { var u = load_(id); if (!u) throw new Error('learner not found'); u.mark = mark; store_(u); return u; }
 

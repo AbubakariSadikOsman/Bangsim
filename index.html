@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Baŋsim – Courses</title>
+<title>Baŋsim – Lessons</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito+Sans:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -11,7 +11,7 @@
    IDEA: a school exercise book meets a computer-lab desktop – each lesson is a "page" you complete.
    PICTURE: a lab monitor showing the learner's community flyer, with a live progress ring.
    COLOUR and TYPE: Ghana green dominant, gold support, red accent; Baloo 2 headings, Nunito Sans body.
-   LAYOUT: Moodle-style course page – sections stacked, activities as rows with completion ticks. */
+   LAYOUT: Moodle-style lesson page – sections stacked, activities as rows with completion ticks. */
 :root{--hf:"Baloo 2","Nunito Sans",system-ui,Segoe UI,Arial,sans-serif;--bf:"Nunito Sans",system-ui,Segoe UI,Arial,sans-serif;color-scheme:light dark;
 --bg:light-dark(#f4f7f3,#0f1712);--card:light-dark(#ffffff,#17221b);--ink:light-dark(#14231a,#e7efe9);--muted:light-dark(#56665b,#a3b3a8);
 --line:light-dark(#dbe4dc,#2a3a30);--green:light-dark(#0b6b43,#3fbf83);--green-d:light-dark(#08502f,#0b6b43);--gold:#f2b705;--red:light-dark(#c8102e,#ff5a6e);
@@ -141,7 +141,7 @@ fieldset.right{border-color:var(--green)}fieldset.wrong{border-color:var(--red)}
 .who{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .logo{display:inline-flex;align-items:center;gap:calc(var(--s)*.28);font:800 calc(var(--s)*.72) var(--hf);color:inherit;letter-spacing:-.01em;line-height:1}
 .brand .crs{font:600 15px var(--bf);opacity:.85;padding-left:12px;border-left:1px solid rgba(255,255,255,.3)}
-.chip.lk{text-decoration:none;display:inline-flex;align-items:center}
+.chip.lk{text-decoration:none;display:inline-flex;align-items:center}.chip.sync{background:transparent;font-size:13px;cursor:default}.chip.sync[data-s=off]{color:#ffd27a}.chip.sync[data-s=ok]{color:#bff0d4}
 .land{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,420px);gap:clamp(18px,3vw,40px);align-items:center;background:var(--green-d);color:#fff;border-radius:24px;padding:clamp(22px,4vw,52px);position:relative;overflow:hidden}
 .land:after{content:"";position:absolute;left:0;right:0;bottom:0;height:10px;background:repeating-linear-gradient(90deg,var(--gold) 0 22px,#0b6b43 22px 34px,#c8102e 34px 42px,#111 42px 47px)}
 .land .lhead .logo{color:#fff;margin-bottom:22px}.land h1{font-size:clamp(34px,4.6vw,52px);max-width:14ch}.land p{color:#d9efe2;max-width:52ch;font-size:17px}
@@ -167,7 +167,7 @@ fieldset.right{border-color:var(--green)}fieldset.wrong{border-color:var(--red)}
 </head>
 <body>
 <div class="top"><div class="kente"></div><div class="bar" id="bar"></div></div>
-<main id="main"><p class="muted">Loading the course…</p></main>
+<main id="main"><p class="muted">Loading lessons…</p></main>
 <div id="layer"></div>
 <script>
 {
@@ -176,7 +176,8 @@ const KEY='wp-lms-b7-v1';
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.users)S={users:{},cur:null,pin:'1234',teacher:false};
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{persist();if(S.cur)queuePush(S.cur)};
 const U=()=>S.users[S.cur];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=(q,el=document)=>el.querySelector(q),$$=(q,el=document)=>[...el.querySelectorAll(q)];
@@ -187,6 +188,34 @@ function newUser(name,cls){const id='u'+Date.now().toString(36)+Math.random().to
 const fireSubmit=f=>f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.form||b.closest('.ov'))return;const t=(b.getAttribute('type')||'submit').toLowerCase();if(t!=='submit')return;e.preventDefault();fireSubmit(b.form)},true);
 document.addEventListener('keydown',e=>{const i=e.target;if(e.key!=='Enter'||i.tagName!=='INPUT'||!i.form||i.closest('.ov')||!/^(text|password|search|email|number)$/i.test(i.type))return;e.preventDefault();fireSubmit(i.form)},true);
+/* ================= CENTRAL DATABASE (Google Sheets via Apps Script) =================
+   To pre-fill every copy of this file, paste your web-app URL and SCHOOL key here: */
+const DB_DEFAULT={url:'',key:''};
+if(!S.db)S.db={url:DB_DEFAULT.url,key:DB_DEFAULT.key,tkey:''};
+if(!S.db.url&&DB_DEFAULT.url){S.db.url=DB_DEFAULT.url;S.db.key=DB_DEFAULT.key}
+/* When this page is opened from the Apps Script web-app link it talks to the database directly – no link or key needed. */
+const GAS=(typeof google!=='undefined'&&google.script&&google.script.run)?google.script.run:null;
+const dbOn=()=>!!(GAS||(S.db&&/^https?:\/\//.test(S.db.url||'')&&S.db.key));
+function gasCall(req){return new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error('No answer from the database')),30000);
+GAS.withSuccessHandler(r=>{clearTimeout(t);try{ok(JSON.parse(r))}catch(e){no(new Error('Bad answer from the database'))}}).withFailureHandler(e=>{clearTimeout(t);no(new Error((e&&e.message)||'Database error'))}).api(JSON.stringify(req))})}
+async function api(action,data={}){if(!dbOn())throw new Error('Database not set up');
+if(GAS){const j=await gasCall({...data,action,tkey:(S.db&&S.db.tkey)||''});if(!j.ok)throw new Error(j.error||'Request failed');return j}const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),25000);
+try{const r=await fetch(S.db.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...data,action,key:S.db.key,tkey:S.db.tkey||''}),signal:ctl.signal,redirect:'follow'});
+const j=await r.json();if(!j.ok)throw new Error(j.error||'Request failed');return j}finally{clearTimeout(t)}}
+const isObj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+function summary(u){const q=k=>u.quiz[k]?`${u.quiz[k].best}/${u.quiz[k].max}`:'';const d=u.quiz.diag;
+return{level:lvl(u),pct:pct(u),done:REQ.filter(a=>u.done[a]).length,startConf:d&&d.answers&&d.answers[5]?d.answers[5][0]:'',diag:q('diag'),q1:q('quiz1'),q2:q('quiz2'),final:q('final'),label:q('label'),typing:u.typing.best||0}}
+function applyServer(oldId,srv){if(!srv||!srv.id)return;let u=S.users[oldId];if(!u){S.users[srv.id]=srv;persist();return}
+if(srv.id!==oldId){delete S.users[oldId];S.users[srv.id]=u;u.id=srv.id;if(S.cur===oldId)S.cur=srv.id}
+Object.keys(srv).forEach(k=>{if(k==='summary'||k==='id')return;if(isObj(srv[k])&&isObj(u[k]))Object.keys(srv[k]).forEach(kk=>u[k][kk]=srv[k][kk]);else u[k]=srv[k]});persist()}
+let pushT=null,pushing=false,syncState='';const pending=new Set();
+function setSync(st){syncState=st;const c=document.getElementById('sync');if(!c)return;const T={ok:'● Saved online',busy:'● Saving…',wait:'● Saving…',off:'● Offline – will retry'};c.textContent=T[st]||'';c.dataset.s=st;c.hidden=!dbOn()||!st}
+function queuePush(id,now){if(!dbOn()||!id)return;pending.add(id);clearTimeout(pushT);setSync('wait');pushT=setTimeout(flush,now?50:2500)}
+async function flush(){if(pushing){clearTimeout(pushT);pushT=setTimeout(flush,1500);return}if(!pending.size)return;pushing=true;setSync('busy');const ids=[...pending];pending.clear();
+try{for(const id of ids){const u=S.users[id];if(!u)continue;u.summary=summary(u);const j=await api('upsert',{user:u});applyServer(id,j.user)}setSync('ok')}
+catch(e){ids.forEach(i=>pending.add(i));setSync('off');clearTimeout(pushT);pushT=setTimeout(flush,30000)}finally{pushing=false}}
+addEventListener('online',()=>{if(pending.size)flush()});
+
 /* ================= UI HELPERS ================= */
 function toast(t){$$('.toast').forEach(x=>x.remove());const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
 function modal(html,buttons){return new Promise(res=>{const L=$('#layer');L.innerHTML=`<div class="ov"><div class="card" role="dialog" aria-modal="true">${html}<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px">${buttons.map((b,i)=>`<button class="btn ${b.cls||''}" data-i="${i}">${esc(b.t)}</button>`).join('')}</div></div></div>`;
@@ -378,10 +407,10 @@ const pct=u=>Math.round(REQ.filter(a=>u.done[a]).length/REQ.length*100);
 /* ================= ROUTER ================= */
 let cleanup=null;
 function route(){if(cleanup){try{cleanup()}catch(e){}cleanup=null}try{speechSynthesis.cancel()}catch(e){}
-const h=(location.hash||'#courses').slice(1);renderBar(h);const M=$('#main');
+let h=(location.hash||'#lessons').slice(1);if(h==='lessons')h='lessons';renderBar(h);const M=$('#main');
 if(h==='teacher')return renderTeacher(M);
-if(h==='courses'||!U())return renderLanding(M);
-if(lvl(U())!==7){toast('Word Processing is a Basic 7 course');location.hash='#courses';return}
+if(h==='lessons'||!U())return renderLanding(M);
+if(lvl(U())!==7){toast('Word Processing is a Basic 7 lesson');location.hash='#lessons';return}
 if(A[h])return renderAct(M,h);
 renderHome(M);scrollTo(0,0)}
 addEventListener('hashchange',route);
@@ -389,9 +418,9 @@ addEventListener('hashchange',route);
 const LOGO_IMG='';
 const logo=(sz=34)=>LOGO_IMG?`<img src="${LOGO_IMG}" alt="Baŋsim" style="height:${sz}px;width:auto;display:block">`:
 `<span class="logo" style="--s:${sz}px"><svg viewBox="0 0 40 40" width="${sz}" height="${sz}" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#f2b705"/><path d="M9 29V15m0 3c2-3 5-4 8-4 4 0 6 2.5 6 6.5V33c0 3-2 5-5 5" fill="none" stroke="#08502f" stroke-width="4.2" stroke-linecap="round"/><circle cx="30" cy="12" r="3.4" fill="#c8102e"/></svg><b>Baŋsim</b></span>`;
-function renderBar(h){const u=U(),inCourse=u&&h!=='courses'&&h!=='teacher';$('#bar').innerHTML=`<a class="brand" href="#courses" aria-label="Baŋsim – all courses">${logo(32)}${inCourse?'<span class="crs">Word Processing</span>':''}</a>
-${u?`<a class="chip lk" href="#courses">All courses</a><span class="chip" style="cursor:default">${esc(u.name)} · ${esc(u.cls)}</span><button class="chip" id="sw">Switch learner</button>`:''}<a class="chip lk" href="#teacher">Teacher</a>`;
-const sw=$('#sw');if(sw)sw.onclick=()=>{S.cur=null;catF=null;save();location.hash='#courses';route()}}
+function renderBar(h){const u=U(),inCourse=u&&h!=='lessons'&&h!=='teacher';$('#bar').innerHTML=`<a class="brand" href="#lessons" aria-label="Baŋsim – all lessons">${logo(32)}${inCourse?'<span class="crs">Word Processing</span>':''}</a>
+<span class="chip sync" id="sync" hidden></span>${u?`<a class="chip lk" href="#lessons">All lessons</a><span class="chip" style="cursor:default">${esc(u.name)} · ${esc(u.cls)}</span><button class="chip" id="sw">Switch learner</button>`:''}<a class="chip lk" href="#teacher">Teacher</a>`;
+const sw=$('#sw');if(sw)sw.onclick=()=>{if(S.cur)queuePush(S.cur,true);S.cur=null;catF=null;persist();location.hash='#lessons';route()};setSync(syncState)}
 const lvl=u=>{const m=/^B(\d)/i.exec(u&&u.cls||'');return m?+m[1]:0};
 
 /* ================= LANDING / CATALOGUE ================= */
@@ -417,22 +446,25 @@ const CAT=[
 {id:'cyb',t:'Cyber Safety and Privacy',l:9,tag:'Digital citizenship',d:'Passwords, privacy and protecting your data.',meta:'Coming soon',art:'shield',bg:'#8a1023'}];
 let catF=null;
 function renderLanding(M){const u=U(),L=lvl(u);if(catF===null)catF=u&&L?L:0;
-const cards=CAT.filter(c=>!catF||c.l===catF).map(c=>{const open=!!(u&&c.open&&L===c.l);const why=!u?'Sign in to see your courses':(!c.open?'Coming soon':`For Basic ${c.l} learners`);
+const cards=CAT.filter(c=>!catF||c.l===catF).map(c=>{const open=!!(u&&c.open&&L===c.l);const why=!u?'Sign in to see your lessons':(!c.open?'Coming soon':`For Basic ${c.l} learners`);
 const p=open?pct(u):0;
 return `<article class="course ${open?'':'locked'}" ${open?'':'aria-disabled="true"'}><div class="cbody"><div class="cart" style="background:${c.bg}"><svg viewBox="0 0 240 160" aria-hidden="true">${ART[c.art]}</svg><span class="lv">Basic ${c.l}</span></div>
-<div class="cin"><span class="small muted">${c.tag}</span><h3>${esc(c.t)}</h3><p class="small">${esc(c.d)}</p>${open?`<div class="prog" style="width:100%"><i style="width:${p}%"></i></div><div class="cfoot"><span class="small muted">${p}% complete · ${c.meta}</span><a class="btn primary sm" href="#home">${p?'Continue':'Start course'} →</a></div>`:`<div class="cfoot"><span class="small muted">${c.meta}</span></div>`}</div></div>
+<div class="cin"><span class="small muted">${c.tag}</span><h3>${esc(c.t)}</h3><p class="small">${esc(c.d)}</p>${open?`<div class="prog" style="width:100%"><i style="width:${p}%"></i></div><div class="cfoot"><span class="small muted">${p}% complete · ${c.meta}</span><a class="btn primary sm" href="#home">${p?'Continue':'Start lesson'} →</a></div>`:`<div class="cfoot"><span class="small muted">${c.meta}</span></div>`}</div></div>
 ${open?'':`<div class="lock"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>${why}</span></div>`}</article>`}).join('');
 const list=Object.values(S.users).sort((a,b)=>a.name.localeCompare(b.name));
 M.innerHTML=`<section class="land"><div class="lhead">${logo(64)}<h1>Learn computing, one step at a time.</h1><p>Short videos, games and real practice — made for Ghanaian basic schools and working even when the internet is slow or off.</p></div>
-<div class="card lside">${u?`<h2>Akwaaba, ${esc(u.name.split(' ')[0])}!</h2><p class="muted">${esc(u.cls)} · Basic ${L||'–'}</p>${L===7?`<p>Your course: <b>Introduction to Word Processing</b></p><div class="prog" style="width:100%;height:12px"><i style="width:${pct(u)}%"></i></div><p class="small muted">${pct(u)}% complete · ${Object.keys(u.badges).length} badges</p><a class="btn primary" href="#home">${pct(u)?'Continue learning':'Start learning'} →</a>`:`<p>Courses for Basic ${L||''} are coming soon. Ask your teacher what to do this week.</p>`}`:
+<div class="card lside">${u?`<h2>Akwaaba, ${esc(u.name.split(' ')[0])}!</h2><p class="muted">${esc(u.cls)} · Basic ${L||'–'}</p>${L===7?`<p>Your lesson: <b>Introduction to Word Processing</b></p><div class="prog" style="width:100%;height:12px"><i style="width:${pct(u)}%"></i></div><p class="small muted">${pct(u)}% complete · ${Object.keys(u.badges).length} badges</p><a class="btn primary" href="#home">${pct(u)?'Continue learning':'Start learning'} →</a>`:`<p>Lessons for Basic ${L||''} are coming soon. Ask your teacher what to do this week.</p>`}`:
 `<h2>Who is learning today?</h2><form id="lf"><label class="f" for="nm">Your full name</label><input id="nm" type="text" autocomplete="off" required placeholder="e.g. Ama Mensah">
 <label class="f" for="cl">Class</label><select id="cl">${['B7A','B7B','B7C','B7D','B8A','B8B','B8C','B9A','B9B','B9C'].map(c=>`<option>${c}</option>`).join('')}</select>
 <p style="margin-top:16px"><button class="btn primary" type="submit">Sign in →</button></p></form>${list.length?`<p class="small muted" style="margin:14px 0 6px">Already started on this computer?</p><div class="who">${list.map(x=>`<button class="btn sm" data-u="${esc(x.id)}">${esc(x.name)} (${esc(x.cls)})</button>`).join('')}</div>`:''}`}</div></section>
-<section style="margin-top:28px"><div class="cathead"><h2>Courses</h2><div class="filters" role="tablist">${[0,7,8,9].map(l=>`<button class="fchip ${catF===l?'on':''}" data-f="${l}" role="tab" aria-selected="${catF===l}">${l?'Basic '+l:'All'}</button>`).join('')}</div></div>
+<section style="margin-top:28px"><div class="cathead"><h2>Lessons</h2><div class="filters" role="tablist">${[0,7,8,9].map(l=>`<button class="fchip ${catF===l?'on':''}" data-f="${l}" role="tab" aria-selected="${catF===l}">${l?'Basic '+l:'All'}</button>`).join('')}</div></div>
 <div class="cgrid">${cards}</div></section>`;
 $$('[data-f]',M).forEach(b=>b.onclick=()=>{catF=+b.dataset.f;renderLanding(M)});
-const lf=$('#lf',M);if(lf)lf.onsubmit=e=>{e.preventDefault();const n=$('#nm').value.trim().replace(/\s+/g,' ');if(n.length<2)return toast('Please type your name');const cl=$('#cl').value;const ex=Object.values(S.users).find(x=>x.name.toLowerCase()===n.toLowerCase()&&x.cls===cl);S.cur=ex?ex.id:newUser(n,cl);catF=null;save();route()};
-$$('[data-u]',M).forEach(b=>b.onclick=()=>{S.cur=b.dataset.u;catF=null;save();route()});scrollTo(0,0)}
+const lf=$('#lf',M);if(lf)lf.onsubmit=async e=>{e.preventDefault();const n=$('#nm').value.trim().replace(/\s+/g,' ');if(n.length<2)return toast('Please type your name');const cl=$('#cl').value;
+const ex=Object.values(S.users).find(x=>x.name.toLowerCase()===n.toLowerCase()&&x.cls===cl);let id=ex?ex.id:null;
+if(dbOn()){const b=$('#lf button',M);b.disabled=true;b.textContent='Finding you…';try{const j=await api('find',{name:n,cls:cl});if(j.user&&!ex){S.users[j.user.id]=j.user;id=j.user.id;toast('Welcome back! Your work was loaded.')}}catch(err){toast('Working offline – your work will sync later')}}
+if(!id)id=newUser(n,cl);S.cur=id;catF=null;persist();queuePush(id,true);route()};
+$$('[data-u]',M).forEach(b=>b.onclick=()=>{S.cur=b.dataset.u;catF=null;persist();queuePush(S.cur,true);route()});scrollTo(0,0)}
 
 /* ================= HOME ================= */
 function heroSVG(p){const r=46,c=2*Math.PI*r;return `<svg viewBox="0 0 420 300" aria-hidden="true">
@@ -459,12 +491,12 @@ ${SECT.map(s=>{const n=s.acts.filter(a=>u.done[a]).length;return `<section class
 /* ================= ACTIVITY SHELL ================= */
 function renderAct(M,id){const a=A[id],u=U(),i=ORDER.indexOf(id),sec=SECT.find(s=>s.acts.includes(id));const prev=ORDER[i-1],next=ORDER[i+1];
 const manual=['page','video','slides','link'].includes(a.k)&&id!=='cert';
-M.innerHTML=`<nav class="crumb"><a href="#home">Course home</a> › <a href="#home" data-sec="${sec.id}">${sec.t}</a> › ${esc(a.t)}</nav>
+M.innerHTML=`<nav class="crumb"><a href="#home">Lesson home</a> › <a href="#home" data-sec="${sec.id}">${sec.t}</a> › ${esc(a.t)}</nav>
 <div class="acthead"><span class="ico">${ico(a.k,30)}</span><div class="grow"><h1>${esc(a.t)}</h1><div class="small muted">${a.ty} · about ${a.m} minutes</div></div><button class="btn sm noprint" id="listen">${ico('speaker',18)} Listen</button></div>
 <div id="body"></div>
 <div class="actfoot">${prev?`<a class="btn" href="#${prev}">← ${esc(A[prev].t)}</a>`:'<span></span>'}
 ${manual?`<button class="btn primary" id="markbtn" ${u.done[id]?'disabled':''}>${u.done[id]?'✓ Done':'Mark as done'}</button>`:''}
-${next?`<a class="btn" href="#${next}">${esc(A[next].t)} →</a>`:'<a class="btn" href="#home">Course home</a>'}</div>`;
+${next?`<a class="btn" href="#${next}">${esc(A[next].t)} →</a>`:'<a class="btn" href="#home">Lesson home</a>'}</div>`;
 $('[data-sec]',M).onclick=e=>{e.preventDefault();location.hash='#home';setTimeout(()=>{const t=document.getElementById(sec.id);t&&t.scrollIntoView()},60)};
 if(manual)$('#markbtn').onclick=()=>done(id);
 $('#listen').onclick=()=>speak($('#body').innerText);
@@ -489,7 +521,7 @@ $('#sc',el).textContent=`Score: ${score}/${sc.length}`;save();done(key,true);toa
 /* ================= RENDERERS ================= */
 const R={};
 R.welcome=el=>{el.innerHTML=`<div class="grid2"><div class="prose"><p>Akwaaba, <b>${esc(U().name.split(' ')[0])}</b>! This week you will learn how to <b>create, type, edit, format and save</b> a document on the computer. At the end you will use your new skills to make a one-page flyer called <b>“All About My Community”</b>.</p>
-<h3>How this course works</h3><table class="t stack"><thead><tr><th>When</th><th>What you do</th><th>Section</th></tr></thead><tbody>
+<h3>How this lesson works</h3><table class="t stack"><thead><tr><th>When</th><th>What you do</th><th>Section</th></tr></thead><tbody>
 <tr><td>Before each session</td><td>Watch short videos, look at slides and play the learning games</td><td>2. Learn</td></tr>
 <tr><td>Sessions 1 &amp; 2 (ICT lab)</td><td>Work with a partner in the practice word processor. It checks your work as you go.</td><td>3. Practice</td></tr>
 <tr><td>Sessions 2 &amp; 3</td><td>Make and submit your community flyer</td><td>4. Create</td></tr>
@@ -504,7 +536,7 @@ R.rules=el=>{el.innerHTML=`<div class="prose"><ul>
 <li><b>Look after the computers.</b> Clean hands; no food or water near the machines.</li>
 <li><b>Ask for help.</b> Ask your partner first, then raise your hand.</li>
 <li><b>Log in as yourself</b> and click <b>Switch learner</b> when you finish, so your partner can log in.</li></ul>
-<div class="callout">No internet? This course still works. Videos are also saved on the lab computers — ask your teacher.</div></div>`};
+<div class="callout">No internet? This lesson still works. Videos are also saved on the lab computers — ask your teacher.</div></div>`};
 R.diag=(el,id)=>quiz(el,id,Q.diag,'<p class="prose">This quiz is <b>not marked</b>. Answer honestly so your teacher can plan how to help you.</p>');
 const SL=[`<h2>Introduction to Word Processing</h2><p style="font-size:clamp(16px,2.2vw,28px);color:#0b6b43;margin:0">Creating, formatting and saving a document</p><p>Basic 7 Computing · Productivity Software</p>`,
 `<h2>What is a word processor?</h2><ul><li>A program for typing, editing, formatting, saving and printing documents.</li><li>Examples: Microsoft Word, Google Docs, LibreOffice Writer (free).</li><li>We use it for letters, notes, reports, posters and flyers.</li><li>This week YOU will make a flyer: “All About My Community”.</li></ul>`,
@@ -593,7 +625,7 @@ const EXAMPLE=`<p style="text-align:center"><span style="font-size:32pt;color:#0
 R.example=el=>{el.innerHTML=`<div class="split"><div class="flyer">${EXAMPLE}</div><div class="card"><h3>What makes it excellent?</h3><ul class="checks"><li class="on"><i>✓</i><span>Clear title in a big, bold, coloured font, centred</span></li><li class="on"><i>✓</i><span>Five true facts, each with a bold red heading</span></li><li class="on"><i>✓</i><span>Formatting used: size, bold, italic, underline, colour, alignment</span></li><li class="on"><i>✓</i><span>A picture that matches the community</span></li><li class="on"><i>✓</i><span>Name and class at the bottom, right-aligned</span></li></ul></div></div>`};
 const TEMPLATE=`<p>All About ____</p><p>Where is it? ____</p><p>What do people do for work? ____</p><p>A festival, famous place or food: ____</p><p>Something special about my community: ____</p><p>Made by: ____ · Class: ____</p>`;
 function flyerChecks(a,u,name,submitted){return[['Title starts with “All About …”',!!a.title&&/^all about \S{2,}/i.test(a.title.text)&&!/_{2,}/.test(a.title.text)],[`At least 4 facts (you have ${a.facts})`,a.facts>=4&&!/_{3,}/.test(a.text)],[`At least 5 formatting features (you have ${a.count})`,a.count>=5],['One picture',!!a.f.image],['Your name and class at the bottom',new RegExp(esc(u.name.split(' ')[0]).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i').test(a.text.split('\n').slice(-3).join(' '))],['Saved as Name_Class_Flyer',!!name&&/^[A-Za-z]+_[A-Za-z0-9]+_Flyer$/i.test(name)]]}
-R.studio=(el,id)=>{const u=U();const draft=Object.entries(u.files).filter(([n])=>/_Flyer$/i.test(n)).sort((a,b)=>b[1].at-a[1].at)[0];
+R.studio=(el,id)=>{const u=U();if(dbOn()&&!el.dataset.pulled){el.dataset.pulled=1;queuePush(u.id,true)}const draft=Object.entries(u.files).filter(([n])=>/_Flyer$/i.test(n)).sort((a,b)=>b[1].at-a[1].at)[0];
 el.innerHTML=`${u.mark?`<div class="callout"><b>Teacher’s mark: ${u.mark.total}/20.</b> ${esc(u.mark.comment||'')}</div>`:''}${u.received.length?`<div class="card" style="margin-bottom:14px"><h3>Feedback from classmates</h3>${u.received.map(r=>`<p><b>⭐ They like:</b> ${esc(r.like)}<br><b>💡 Suggestion:</b> ${esc(r.wish)}</p>`).join('')}</div>`:''}
 <div class="split"><div id="ed"></div><div class="card"><h3>Flyer checklist</h3><ul class="checks" id="ck"></ul><p class="small muted" id="fc"></p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="sub">${u.flyer?'Submit again':'Submit flyer'}</button><button class="btn sm" id="dl">Download for Word</button></p><p class="small" id="ss">${u.flyer?'✓ Submitted '+new Date(u.flyer.at).toLocaleString():'Not submitted yet'}</p>
 <details class="small"><summary>Need help?</summary><p>Replace each ____ with your own words. Select text, then use the ribbon tools. Use <b>Clip art</b> if you have no photo. See the <a href="#example">example flyer</a>.</p></details></div></div>`;
@@ -609,10 +641,12 @@ el.innerHTML=`<p class="prose">Choose a classmate’s flyer, look carefully, the
 <label class="f" for="pp">Flyer to review</label><select id="pp">${pool.map((p,i)=>`<option value="${i}">${esc(p.name)}${p.cls?' · '+esc(p.cls):''}</option>`).join('')}</select>
 <div class="split" style="margin-top:14px"><div class="flyer" id="fv"></div><form class="card" id="pf"><h3>Checklist</h3>${['A clear title','At least 4 facts','A matching picture','At least 5 formatting features','Name and class'].map((c,i)=>`<label class="opt"><input type="checkbox" value="${i}"><span>${c}</span></label>`).join('')}
 <label class="f" for="lk">⭐ One thing I like</label><textarea id="lk" required placeholder="I like the green title because it is easy to read."></textarea><label class="f" for="ws">💡 One suggestion</label><textarea id="ws" required placeholder="You could make the picture bigger."></textarea><p><button class="btn primary">Send feedback</button></p></form></div>
-${others.length?'':'<p class="small muted">Only the sample flyer is here because no classmate on this computer has submitted yet. Ask your teacher which flyer to review, or swap screens with your partner.</p>'}`;
+<p class="small muted" id="pnote">${others.length?'':(dbOn()?'Loading classmates’ flyers…':'Only the sample flyer is here because no classmate on this computer has submitted yet. Ask your teacher which flyer to review, or swap screens with your partner.')}</p>`;
 const show=()=>{$('#fv',el).innerHTML=sanitize(cur.flyer.html)};show();$('#pp',el).onchange=e=>{cur=pool[+e.target.value];show()};
+const fillSel=()=>{$('#pp',el).innerHTML=pool.map((p,i)=>`<option value="${i}" ${p===cur?'selected':''}>${esc(p.name)}${p.cls?' · '+esc(p.cls):''}</option>`).join('')};
+if(dbOn())api('flyers',{level:lvl(u),except:u.id}).then(j=>{if(!el.isConnected)return;const have=new Set(pool.map(p=>p.id));const add=(j.flyers||[]).filter(f=>f&&f.id&&!have.has(f.id)&&f.flyer&&f.flyer.html);pool.splice(pool.length-1,0,...add);if(cur===SAMPLE&&add.length)cur=pool[0];fillSel();show();$('#pnote',el).textContent=pool.length>1?'':'No classmate has submitted a flyer yet – review the sample for now.'}).catch(()=>{if(el.isConnected)$('#pnote',el).textContent='Offline – showing flyers saved on this computer.'});
 $('#pf',el).onsubmit=e=>{e.preventDefault();const like=$('#lk',el).value.trim(),wish=$('#ws',el).value.trim();if(like.length<8||wish.length<8)return toast('Please write a full sentence for each');const r={from:u.id,like,wish,checks:$$('input:checked',$('#pf',el)).map(x=>+x.value),at:Date.now()};
-if(cur.id!=='sample'){S.users[cur.id].received.push(r)}u.reviews.push({to:cur.id,...r});save();done(id);$('#lk',el).value='';$('#ws',el).value='';toast('Feedback sent – thank you!')}};
+if(cur.id!=='sample'){if(S.users[cur.id]){S.users[cur.id].received.push(r);queuePush(cur.id)}else if(dbOn())api('feedback',{to:cur.id,review:r}).catch(()=>toast('Could not send – check the internet'))}u.reviews.push({to:cur.id,...r});save();done(id);$('#lk',el).value='';$('#ws',el).value='';toast('Feedback sent – thank you!')}};
 R.journal=(el,id)=>{const u=U(),j=u.journal||{};const P=[['learn','What is the most important thing you learned this week?'],['hard','What was difficult? What helped you?'],['pair','How did working with a partner help you?'],['next','What would you like to make next with a word processor?']];
 el.innerHTML=`<form class="card prose" id="jf">${P.map(p=>`<label class="f" for="j${p[0]}">${p[1]}</label><textarea id="j${p[0]}">${esc(j[p[0]]||'')}</textarea>`).join('')}
 <label class="f" for="jc">How confident do you feel using a word processor NOW? <b id="jcv">${j.conf||3}</b> / 5</label><input type="range" id="jc" min="1" max="5" value="${j.conf||3}" style="width:100%;max-width:360px">
@@ -625,37 +659,59 @@ el.innerHTML=left.length?`<div class="card"><h2>Almost there!</h2><p>Complete th
 const pr=$('#pr',el);if(pr)pr.onclick=()=>{try{print()}catch(e){toast('Printing is blocked here')}}};
 
 /* ================= TEACHER ================= */
-let tView=null;
+let tView=null,tRows=null,tSrc='local',tErr='';
+const qs_=(u,k)=>u.quiz&&u.quiz[k]?`${u.quiz[k].best}/${u.quiz[k].max}`:'';
+const localRow=u=>({id:u.id,name:u.name,cls:u.cls,pct:pct(u),conf:u.quiz.diag&&u.quiz.diag.answers&&u.quiz.diag.answers[5]?u.quiz.diag.answers[5][0]:'',q1:qs_(u,'quiz1'),q2:qs_(u,'quiz2'),final:qs_(u,'final'),typing:u.typing.best||0,flyer:!!u.flyer,mark:u.mark?u.mark.total:'',comment:u.mark?u.mark.comment||'':'',last:'',src:'local'});
+const remoteRow=r=>({id:r['Learner ID'],name:r['Name'],cls:r['Class'],pct:r['Progress %'],conf:r['Start confidence (1-5)'],q1:r['Check-up 1'],q2:r['Check-up 2'],final:r['Final quiz'],typing:r['Typing best (wpm)'],flyer:!!r['Flyer submitted'],mark:r['Teacher mark /20'],comment:r['Teacher comment'],last:r['Last active'],src:'db'});
+async function loadRows(){tErr='';if(dbOn()&&S.db.tkey){try{const j=await api('all');tSrc='db';const rs=(j.learners||[]).map(remoteRow);const ids=new Set(rs.map(r=>r.id));
+Object.values(S.users).forEach(u=>{if(!ids.has(u.id)&&!rs.some(r=>r.name.toLowerCase()===u.name.toLowerCase()&&r.cls===u.cls))rs.push({...localRow(u),unsynced:1})});return rs}catch(e){tErr=e.message}}
+tSrc='local';return Object.values(S.users).map(localRow)}
 async function renderTeacher(M){if(!S.teacher){M.innerHTML='<div class="login card"><h1>Teacher area</h1><p class="muted">Enter the teacher PIN to see learners’ progress and mark flyers.</p></div>';const r=await modal('<h2>Teacher PIN</h2><label class="f" for="tp">PIN</label><input id="tp" type="password" data-k="p" inputmode="numeric">',[{t:'Cancel',v:0},{t:'Open',v:1,cls:'primary'}]);
-if(!r.v){location.hash='#courses';return}if(r.vals.p!==S.pin){toast('Wrong PIN');location.hash='#courses';return}S.teacher=true;save()}
-const us=Object.values(S.users).sort((a,b)=>(a.cls+a.name).localeCompare(b.cls+b.name));const q=(u,k)=>u.quiz[k]?`${u.quiz[k].best}/${u.quiz[k].max}`:'–';
-const sub=us.filter(u=>u.flyer).length,avg=k=>{const v=us.filter(u=>u.quiz[k]);return v.length?Math.round(v.reduce((s,u)=>s+u.quiz[k].best/u.quiz[k].max,0)/v.length*100)+'%':'–'};
-M.innerHTML=`<div class="acthead"><div class="grow"><h1>Teacher dashboard</h1><div class="small muted">Data stored on this computer. Use Export/Import to collect from every lab computer.</div></div><button class="btn sm" id="lo">Lock</button></div>
-<div class="tiles"><div class="stat"><span class="small muted">Learners</span><b>${us.length}</b></div><div class="stat"><span class="small muted">Flyers submitted</span><b>${sub}</b></div><div class="stat"><span class="small muted">Avg check-up 1</span><b>${avg('quiz1')}</b></div><div class="stat"><span class="small muted">Avg check-up 2</span><b>${avg('quiz2')}</b></div><div class="stat"><span class="small muted">Avg final quiz</span><b>${avg('final')}</b></div></div>
-<div class="card scroll"><table class="t"><thead><tr><th>Learner</th><th>Class</th><th>Progress</th><th>Start confidence</th><th>Check-up 1</th><th>Check-up 2</th><th>Final</th><th>Typing</th><th>Flyer</th><th>Mark /20</th><th></th></tr></thead><tbody>
-${us.length?us.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td>${esc(u.cls)}</td><td>${pct(u)}%</td><td>${u.quiz.diag?esc(u.quiz.diag.answers[5][0]+'/5'):'–'}</td><td>${q(u,'quiz1')}</td><td>${q(u,'quiz2')}</td><td>${q(u,'final')}</td><td>${u.typing.best||0} wpm</td><td>${u.flyer?'✓ Submitted':'–'}</td><td>${u.mark?u.mark.total:'–'}</td><td><button class="btn sm" data-v="${esc(u.id)}">Open</button></td></tr>`).join(''):'<tr><td colspan="11">No learners on this computer yet.</td></tr>'}</tbody></table></div>
+if(!r.v){location.hash='#lessons';return}if(r.vals.p!==S.pin){toast('Wrong PIN');location.hash='#lessons';return}S.teacher=true;persist()}
+M.innerHTML='<div class="acthead"><div class="grow"><h1>Teacher dashboard</h1><div class="small muted">Loading learners…</div></div></div>';
+tRows=await loadRows();if(location.hash!=='#teacher')return;
+const us=tRows.sort((a,b)=>(a.cls+a.name).localeCompare(b.cls+b.name));const frac=v=>{const m=/^(\d+)\/(\d+)$/.exec(v||'');return m?+m[1]/+m[2]:null};
+const avg=k=>{const v=us.map(r=>frac(r[k])).filter(x=>x!==null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)+'%':'–'};
+const srcLine=tSrc==='db'?`Showing <b>every learner in the database</b> (all computers and phones).`:(dbOn()&&S.db.tkey?`<span style="color:var(--red)">Could not reach the database (${esc(tErr)}).</span> Showing learners on this computer only.`:'Showing learners on <b>this computer only</b>. Connect the database below to see the whole class.');
+M.innerHTML=`<div class="acthead"><div class="grow"><h1>Teacher dashboard</h1><div class="small muted">${srcLine}</div></div><button class="btn sm" id="rf">Refresh</button><button class="btn sm" id="lo">Lock</button></div>
+<div class="tiles"><div class="stat"><span class="small muted">Learners</span><b>${us.length}</b></div><div class="stat"><span class="small muted">Flyers submitted</span><b>${us.filter(r=>r.flyer).length}</b></div><div class="stat"><span class="small muted">Avg check-up 1</span><b>${avg('q1')}</b></div><div class="stat"><span class="small muted">Avg check-up 2</span><b>${avg('q2')}</b></div><div class="stat"><span class="small muted">Avg final quiz</span><b>${avg('final')}</b></div></div>
+<div class="card scroll"><table class="t"><thead><tr><th>Learner</th><th>Class</th><th>Progress</th><th>Start confidence</th><th>Check-up 1</th><th>Check-up 2</th><th>Final</th><th>Typing</th><th>Flyer</th><th>Mark /20</th><th>Last active</th><th></th></tr></thead><tbody>
+${us.length?us.map(r=>`<tr><td><b>${esc(r.name)}</b>${r.unsynced?' <span class="small" style="color:var(--red)">not synced</span>':''}</td><td>${esc(r.cls)}</td><td>${esc(r.pct)}%</td><td>${r.conf?esc(r.conf)+'/5':'–'}</td><td>${esc(r.q1||'–')}</td><td>${esc(r.q2||'–')}</td><td>${esc(r.final||'–')}</td><td>${esc(r.typing||0)} wpm</td><td>${r.flyer?'✓ Submitted':'–'}</td><td>${r.mark!==''&&r.mark!==undefined?esc(r.mark):'–'}</td><td class="small">${r.last?esc(new Date(r.last).toLocaleString()):'–'}</td><td><button class="btn sm" data-v="${esc(r.id)}">Open</button></td></tr>`).join(''):'<tr><td colspan="12">No learners yet.</td></tr>'}</tbody></table></div>
 <div id="tv"></div>
-<div class="grid2" style="margin-top:18px"><div class="card"><h3>Collect class data</h3><p class="small muted">On each lab computer: open this page → Teacher → Export. Copy the files to a USB stick, then Import them all on your computer.</p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ex">Export data (.json)</button><button class="btn" id="csv">Export gradebook (.csv)</button><label class="btn">Import data<input type="file" accept=".json,application/json" id="im" hidden multiple></label><button class="btn sm" id="cp">Copy data</button></p></div>
-<div class="card"><h3>Settings</h3><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="pin">Change PIN</button><button class="btn" id="rst">Delete all data on this computer</button></p><p class="small muted">The default PIN is 1234. Change it before the first lesson.</p></div></div>`;
-$('#lo',M).onclick=()=>{S.teacher=false;save();location.hash='#courses'};
+<div class="grid2" style="margin-top:18px"><div class="card"><h3>Central database</h3><p class="small muted">Paste the web-app link and keys from your Google Apps Script set-up. Lab computers need the link and SCHOOL key; only your computer needs the TEACHER key.</p>
+${GAS?'<p class="small"><b>✓ This app is running from the database link</b> – every learner who opens it is saved automatically. Enter the teacher key below to see the whole class.</p>':`<label class="f" for="dbu">Database link (ends in /exec)</label><input id="dbu" type="text" value="${esc(S.db.url||'')}" placeholder="https://script.google.com/macros/s/…/exec">
+<label class="f" for="dbk">School key</label><input id="dbk" type="text" value="${esc(S.db.key||'')}" autocomplete="off">`}
+<label class="f" for="dbt">Teacher key (teacher’s computer only)</label><input id="dbt" type="password" value="${esc(S.db.tkey||'')}" autocomplete="off">
+<p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary" type="button" id="dbs">Save &amp; test</button><button class="btn" type="button" id="dbp">Upload learners on this computer</button></p><p class="small" id="dbm" aria-live="polite">${dbOn()?'Connected settings saved.':'Not connected.'}</p></div>
+<div class="card"><h3>Backup &amp; settings</h3><p class="small muted">Without the database you can still collect work with a USB stick: Export on each computer, Import on yours.</p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ex">Export data (.json)</button><button class="btn" id="csv">Export gradebook (.csv)</button><label class="btn">Import data<input type="file" accept=".json,application/json" id="im" hidden multiple></label></p>
+<p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="pin">Change PIN</button><button class="btn" id="rst">Delete data on this computer</button></p><p class="small muted">The default PIN is 1234. Change it before the first lesson.</p></div></div>`;
+$('#lo',M).onclick=()=>{S.teacher=false;persist();location.hash='#lessons'};$('#rf',M).onclick=()=>renderTeacher(M);
 $$('[data-v]',M).forEach(b=>b.onclick=()=>{tView=b.dataset.v;showLearner()});
+$('#dbs',M).onclick=async()=>{const m=$('#dbm',M);const iv=q=>{const x=$(q,M);return x?x.value.trim():''};S.db={url:GAS?S.db.url:iv('#dbu'),key:GAS?S.db.key:iv('#dbk'),tkey:iv('#dbt')};persist();if(!dbOn()){m.textContent='Enter a link starting with https:// and the school key.';return}
+m.textContent='Testing…';try{const j=await api('ping');m.textContent=j.teacher?'✓ Connected as teacher. Loading the whole class…':'✓ Connected. (Teacher key not entered or not correct – this computer can save learners but cannot see the class.)';if(j.teacher)setTimeout(()=>renderTeacher(M),600)}catch(e){m.textContent='✗ '+e.message}};
+$('#dbp',M).onclick=async()=>{if(!dbOn())return toast('Save the database settings first');const ids=Object.keys(S.users);if(!ids.length)return toast('No learners on this computer');$('#dbm',M).textContent=`Uploading ${ids.length} learner(s)…`;ids.forEach(i=>pending.add(i));await flush();$('#dbm',M).textContent=syncState==='ok'?'✓ Uploaded.':'✗ Upload failed – check the internet and keys.';renderTeacher(M)};
 const all=()=>JSON.stringify({app:'wp-lms-b7',exported:new Date().toISOString(),users:S.users});
-$('#ex',M).onclick=()=>download('WP_course_data_'+new Date().toISOString().slice(0,10)+'.json',all(),'application/json');$('#cp',M).onclick=()=>copy(all());
-$('#csv',M).onclick=()=>{const rows=[['Name','Class','Progress %','Check-up 1','Check-up 2','Final quiz','Typing wpm','Flyer submitted','Content','Formatting','Image & layout','File handling','Total /20','Comment']].concat(us.map(u=>[u.name,u.cls,pct(u),q(u,'quiz1'),q(u,'quiz2'),q(u,'final'),u.typing.best||0,u.flyer?'yes':'no',...(u.mark?[u.mark.c,u.mark.f,u.mark.i,u.mark.h,u.mark.total,u.mark.comment]:['','','','','',''])]));download('WP_gradebook.csv',rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')};
-$('#im',M).onchange=e=>{let n=0;[...e.target.files].forEach(f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);Object.values(d.users||{}).forEach(x=>{if(!x||!x.id||!x.name)return;const ex=S.users[x.id];if(!ex||Object.keys(x.done||{}).length>=Object.keys(ex.done||{}).length){S.users[x.id]=x;n++}});save();toast('Imported '+n+' learner(s)');renderTeacher(M)}catch(err){toast('That file is not course data')}};r.readAsText(f)})};
-$('#pin',M).onclick=async()=>{const r=await modal('<h2>New teacher PIN</h2><input type="password" data-k="p" inputmode="numeric">',[{t:'Cancel',v:0},{t:'Save PIN',v:1,cls:'primary'}]);if(r.v&&r.vals.p.length>=4){S.pin=r.vals.p;save();toast('PIN changed')}else if(r.v)toast('Use at least 4 digits')};
-$('#rst',M).onclick=async()=>{const r=await modal('<h2>Delete all data?</h2><p>This removes every learner, file and mark on this computer. Export first if you need it. This cannot be undone.</p>',[{t:'Cancel',v:0},{t:'Delete everything',v:1,cls:'primary'}]);if(r.v){S.users={};S.cur=null;save();renderTeacher(M)}};
-if(tView&&S.users[tView])showLearner();
-function showLearner(){const u=S.users[tView];const fl=u.flyer;let auto={c:0,f:0,i:0,h:0};if(fl){auto={c:fl.checks[0]&&fl.facts>=4?5:Math.min(4,1+fl.facts),f:Math.min(5,Math.max(1,fl.features)),i:fl.image?5:2,h:fl.checks[5]?5:3}}const m=u.mark||auto;
-$('#tv',M).innerHTML=`<div class="card" style="margin-top:18px"><div class="acthead"><div class="grow"><h2 style="margin:0">${esc(u.name)} · ${esc(u.cls)}</h2><div class="small muted">${pct(u)}% complete · ${Object.keys(u.files).length} saved files · reflection ${u.journal?'written':'not yet'}</div></div><button class="btn sm" id="cl">Close</button></div>
+$('#ex',M).onclick=()=>download('Bansim_data_'+new Date().toISOString().slice(0,10)+'.json',all(),'application/json');
+$('#csv',M).onclick=()=>{const rows=[['Name','Class','Progress %','Start confidence','Check-up 1','Check-up 2','Final quiz','Typing wpm','Flyer submitted','Mark /20','Comment','Last active']].concat(us.map(r=>[r.name,r.cls,r.pct,r.conf,r.q1,r.q2,r.final,r.typing,r.flyer?'yes':'no',r.mark,r.comment,r.last]));download('Bansim_gradebook.csv',rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')};
+$('#im',M).onchange=e=>{let n=0;[...e.target.files].forEach(f=>{const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);Object.values(d.users||{}).forEach(x=>{if(!x||!x.id||!x.name)return;const ex=S.users[x.id];if(!ex||Object.keys(x.done||{}).length>=Object.keys(ex.done||{}).length){S.users[x.id]=x;n++}});persist();toast('Imported '+n+' learner(s)');renderTeacher(M)}catch(err){toast('That file is not lesson data')}};r.readAsText(f)})};
+$('#pin',M).onclick=async()=>{const r=await modal('<h2>New teacher PIN</h2><input type="password" data-k="p" inputmode="numeric">',[{t:'Cancel',v:0},{t:'Save PIN',v:1,cls:'primary'}]);if(r.v&&r.vals.p.length>=4){S.pin=r.vals.p;persist();toast('PIN changed')}else if(r.v)toast('Use at least 4 digits')};
+$('#rst',M).onclick=async()=>{const r=await modal('<h2>Delete data on this computer?</h2><p>This removes every learner, file and mark saved in this browser. Learners already in the central database are kept there. This cannot be undone.</p>',[{t:'Cancel',v:0},{t:'Delete',v:1,cls:'primary'}]);if(r.v){S.users={};S.cur=null;persist();renderTeacher(M)}};
+if(tView)showLearner();
+async function showLearner(){const row=tRows.find(r=>r.id===tView);let u=S.users[tView];const remote=tSrc==='db'&&row&&!row.unsynced;
+if(remote){$('#tv',M).innerHTML='<div class="card" style="margin-top:18px">Loading learner…</div>';try{u=(await api('get',{id:tView})).user}catch(e){$('#tv',M).innerHTML=`<div class="card" style="margin-top:18px">Could not load: ${esc(e.message)}</div>`;return}}
+if(!u){$('#tv',M).innerHTML='';return}u.received=u.received||[];u.files=u.files||{};
+const fl=u.flyer;let auto={c:0,f:0,i:0,h:0};if(fl){auto={c:fl.checks[0]&&fl.facts>=4?5:Math.min(4,1+fl.facts),f:Math.min(5,Math.max(1,fl.features)),i:fl.image?5:2,h:fl.checks[5]?5:3}}const m=u.mark||auto;
+$('#tv',M).innerHTML=`<div class="card" style="margin-top:18px"><div class="acthead"><div class="grow"><h2 style="margin:0">${esc(u.name)} · ${esc(u.cls)}</h2><div class="small muted">${pct(u)}% complete · ${Object.keys(u.files).length} saved files · reflection ${u.journal?'written':'not yet'} · ${remote?'from the database':'on this computer'}</div></div><button class="btn sm" id="cl">Close</button></div>
 <div class="split"><div>${fl?`<div class="flyer">${sanitize(fl.html)}</div><p class="small muted">${esc(fl.name)} · submitted ${new Date(fl.at).toLocaleString()} · ${fl.features} formatting features · ${fl.facts} facts · picture: ${fl.image?'yes':'no'}</p>`:'<p>No flyer submitted yet.</p>'}
-${u.journal?`<h3>Reflection</h3><p><b>Learned:</b> ${esc(u.journal.learn)}<br><b>Difficult/helped:</b> ${esc(u.journal.hard)}<br><b>Partner:</b> ${esc(u.journal.pair||'–')}<br><b>Confidence now:</b> ${u.journal.conf}/5</p>`:''}
-${u.received.length?`<h3>Peer feedback received</h3>${u.received.map(r=>`<p class="small">⭐ ${esc(r.like)}<br>💡 ${esc(r.wish)}</p>`).join('')}`:''}</div>
-<form id="mk"><h3>Mark the flyer</h3><p class="small muted">${u.mark?'Saved mark.':'Suggested from the auto-checks — adjust as needed.'}</p>${[['c','Content'],['f','Formatting'],['i','Image & layout'],['h','File handling']].map(([k,n])=>`<label class="f">${n} (0–5)</label><input type="text" inputmode="numeric" data-m="${k}" value="${m[k]}">`).join('')}
+${u.journal?`<h3>Reflection</h3><p><b>Learned:</b> ${esc(u.journal.learn)}<br><b>Difficult/helped:</b> ${esc(u.journal.hard)}<br><b>Partner:</b> ${esc(u.journal.pair||'–')}<br><b>Confidence now:</b> ${esc(u.journal.conf)}/5</p>`:''}
+${u.received.length?`<h3>Peer feedback received</h3>${u.received.map(r=>`<p class="small">⭐ ${esc(r.like)}<br>💡 ${esc(r.wish)}</p>`).join('')}`:''}
+<h3>Activities completed</h3><p class="small">${REQ.filter(a=>u.done[a]).map(a=>esc(A[a].t)).join(' · ')||'None yet'}</p></div>
+<form id="mk"><h3>Mark the flyer</h3><p class="small muted">${u.mark?'Saved mark.':'Suggested from the auto-checks — adjust as needed.'}</p>${[['c','Content'],['f','Formatting'],['i','Image & layout'],['h','File handling']].map(([k,n])=>`<label class="f">${n} (0–5)</label><input type="text" inputmode="numeric" data-m="${k}" value="${esc(m[k])}">`).join('')}
 <label class="f">Comment for the learner</label><textarea data-m="comment">${esc((u.mark&&u.mark.comment)||'')}</textarea><p><button class="btn primary">Save mark</button> <b id="tot"></b></p></form></div></div>`;
-const tot=()=>{const s=['c','f','i','h'].reduce((a,k)=>a+Math.max(0,Math.min(5,+$(`[data-m=${k}]`,M).value||0)),0);$('#tot',M).textContent=s+' / 20';return s};tot();$$('#mk input',M).forEach(i=>i.oninput=tot);
+const tot=()=>{const s2=['c','f','i','h'].reduce((a,k)=>a+Math.max(0,Math.min(5,+$(`[data-m=${k}]`,M).value||0)),0);$('#tot',M).textContent=s2+' / 20';return s2};tot();$$('#mk input',M).forEach(i=>i.oninput=tot);
 $('#cl',M).onclick=()=>{tView=null;$('#tv',M).innerHTML=''};
-$('#mk',M).onsubmit=e=>{e.preventDefault();const o={total:tot(),comment:$('[data-m=comment]',M).value.trim(),at:Date.now()};['c','f','i','h'].forEach(k=>o[k]=Math.max(0,Math.min(5,+$(`[data-m=${k}]`,M).value||0)));u.mark=o;save();toast('Mark saved');tView=u.id;renderTeacher(M)};
+$('#mk',M).onsubmit=async e=>{e.preventDefault();const o={total:tot(),comment:$('[data-m=comment]',M).value.trim(),at:Date.now()};['c','f','i','h'].forEach(k=>o[k]=Math.max(0,Math.min(5,+$(`[data-m=${k}]`,M).value||0)));
+if(remote){try{await api('mark',{id:u.id,mark:o});toast('Mark saved to the database')}catch(err){return toast('Could not save: '+err.message)}}else{S.users[u.id].mark=o;save();toast('Mark saved')}tView=u.id;renderTeacher(M)};
 $('#tv',M).scrollIntoView({behavior:'smooth'})}}
 
 route();

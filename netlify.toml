@@ -1,0 +1,10 @@
+# Static site – no build step. Netlify serves index.html from the repo root.
+[build]
+  publish = "."
+  command = ""
+
+# Always fetch the newest version of the app page, so updates reach the lab straight away.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"

@@ -1,0 +1,9 @@
+# Office documents (lesson plans etc.) stay on this computer
+*.docx
+~$*
+# Local tooling
+.netlify/
+node_modules/
+.env
+.DS_Store
+Thumbs.db
